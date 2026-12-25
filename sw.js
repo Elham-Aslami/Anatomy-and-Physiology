@@ -1,21 +1,24 @@
-const scope = self.registration.scope;
-const prefix = 'anatomy-lab:' + scope + ':';
-const version = prefix + '367cb1b5d49c80a5';
-const files = ['index.html','manifest.webmanifest','icon192.png','icon512.png'].map(f => new URL(f,scope).href);
-self.addEventListener('install', event => event.waitUntil((async()=>{
- const cache=await caches.open(version);
- await cache.addAll(files.map(url=>new Request(url,{cache:'reload'})));
- await self.skipWaiting();
-})()));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{
- for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k);
- await self.clients.claim();
-})()));
-self.addEventListener('fetch',event=>{
- if(event.request.method!=='GET')return;
- const url=new URL(event.request.url);
- url.search='';url.hash='';
- const key=url.href===scope?files[0]:url.href;
- if(!files.includes(key))return;
- event.respondWith(caches.open(version).then(cache=>cache.match(key)).then(hit=>hit||fetch(event.request)));
-});
+const scope=self.registration.scope, rev='5cc2d9957d9fc5'
+const mediaPrefix='anatomy-lab-media:'+scope+':',mediaKey=mediaPrefix+rev
+const prefix='anatomy-lab:'+scope+':',key=prefix+rev
+const files=['index.html','manifest.webmanifest'].map(url=>new URL(url,scope).href)
+self.oninstall=e=>e.waitUntil((async()=>{
+  const cache=await caches.open(key)
+  await cache.addAll(files.map(url=>new Request(url,{cache:'no-cache'})))
+  await self.skipWaiting()
+})())
+self.onactivate=e=>e.waitUntil((async()=>{
+ for(const name of await caches.keys())if((name.startsWith(prefix)&&name!==key)||(name.startsWith(mediaPrefix)&&name!==mediaKey))await caches.delete(name)
+ await self.clients.claim()
+})())
+self.onfetch=e=>{
+ if(e.request.method!=='GET')return
+ const u=new URL(e.request.url)
+ if(u.href===scope+'models.js?v='+rev||u.href===scope+'plates.js?v='+rev){
+   e.respondWith(caches.open(mediaKey).then(c=>c.match(e.request)).then(r=>r||fetch(e.request)))
+   return
+ }
+ u.search='';u.hash=''
+ const entry=u.href===scope?files[0]:u.href
+ if(files.includes(entry))e.respondWith(caches.open(key).then(c=>c.match(entry)).then(r=>r||fetch(e.request)))
+}
